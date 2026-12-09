@@ -1,15 +1,37 @@
+import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { useOrg } from "../lib/useOrg";
+import CreateOrg from "./CreateOrg";
+import Students from "./Students";
+import Structure from "./Structure";
 
 export default function Home({ session }: { session: Session }) {
+  const { orgs, reload } = useOrg();
+  const [tab, setTab] = useState<"students" | "structure">("students");
+  const org = orgs?.[0];
+
   return (
-    <main className="max-w-3xl mx-auto p-6 space-y-4">
+    <main className="max-w-4xl mx-auto p-4 space-y-4">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-brand-700">رِفْق</h1>
-        <button className="text-sm underline" onClick={() => supabase.auth.signOut()}>خروج</button>
+        <div>
+          <h1 className="text-2xl font-bold text-brand-700">رِفْق</h1>
+          {org && <p className="text-sm text-slate-500">{org.organizations?.name}</p>}
+        </div>
+        <button className="text-sm underline" onClick={() => supabase.auth.signOut()} title={session.user.email ?? ""}>خروج</button>
       </header>
-      <p>أهلاً {session.user.email}</p>
-      <p className="text-slate-500">المرحلة 1: المؤسسات والمقارئ والحلقات والطلاب — قيد التنفيذ.</p>
+      {orgs === null && <p>جارٍ التحميل…</p>}
+      {orgs && !org && <CreateOrg onDone={reload} />}
+      {org && (
+        <>
+          <nav className="flex gap-2">
+            {([["students", "الطلاب"], ["structure", "المقارئ والحلقات"]] as const).map(([k, label]) => (
+              <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 rounded-lg ${tab === k ? "bg-brand-600 text-white" : "bg-white"}`}>{label}</button>
+            ))}
+          </nav>
+          {tab === "students" ? <Students orgId={org.org_id} /> : <Structure orgId={org.org_id} />}
+        </>
+      )}
     </main>
   );
 }

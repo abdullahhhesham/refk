@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/lib/supabase.ts","./src/pages/Home.tsx","./src/pages/Login.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/lib/supabase.ts","./src/lib/useOrg.ts","./src/pages/CreateOrg.tsx","./src/pages/Home.tsx","./src/pages/Login.tsx","./src/pages/Structure.tsx","./src/pages/Students.tsx"],"version":"5.9.3"}

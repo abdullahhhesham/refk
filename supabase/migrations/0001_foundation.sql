@@ -151,6 +151,11 @@ end $$;
 revoke all on function public.create_organization(text, text) from public, anon;
 grant execute on function public.create_organization(text, text) to authenticated;
 
+revoke all on function public.is_member(uuid) from public, anon;
+revoke all on function public.has_role(uuid, public.org_role[]) from public, anon;
+grant execute on function public.is_member(uuid) to authenticated;
+grant execute on function public.has_role(uuid, public.org_role[]) to authenticated;
+
 -- RLS
 alter table public.organizations enable row level security;
 alter table public.locations enable row level security;
