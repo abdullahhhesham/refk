@@ -2,3 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 body { font-family: "Cairo", Tahoma, sans-serif; }
+
+@media print {
+  nav, header, .no-print { display: none !important; }
+  body { background: #fff; }
+}

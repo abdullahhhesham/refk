@@ -5,6 +5,8 @@ type Person = { id: string; full_name: string; phone: string | null; birth_date:
 type Enr = { id: string; starts_on: string; ends_on: string | null; halaqat: { name: string } | null };
 type Guardian = { guardian_person_id: string; relation: string | null; persons: { full_name: string; phone: string | null } | null };
 type Halaqa = { id: string; name: string };
+type Rec = { id: string; held_on: string; kind: string; surah_from: number; ayah_from: number; surah_to: number; ayah_to: number; rating: string | null };
+const KIND: Record<string, string> = { new: "حفظ جديد", near_review: "مراجعة قريبة", far_review: "مراجعة بعيدة", consolidation: "تثبيت", exam: "اختبار" };
 
 export default function StudentProfile({ orgId, studentId, onBack }: { orgId: string; studentId: string; onBack: () => void }) {
   const [person, setPerson] = useState<Person | null>(null);
@@ -14,6 +16,8 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
   const [target, setTarget] = useState("");
   const [g, setG] = useState({ name: "", phone: "", relation: "" });
   const [msg, setMsg] = useState("");
+  const [recs, setRecs] = useState<Rec[]>([]);
+  const [surahNames, setSurahNames] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     const s = await supabase.from("students").select("persons(id, full_name, phone, birth_date, gender, notes)").eq("id", studentId).single();
@@ -23,6 +27,12 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
       supabase.from("student_guardians").select("guardian_person_id, relation, persons:guardian_person_id(full_name, phone)").eq("student_id", studentId),
       supabase.from("halaqat").select("id, name").eq("org_id", orgId).order("name"),
     ]);
+    const [rc, sn] = await Promise.all([
+      supabase.from("recitations").select("id, held_on, kind, surah_from, ayah_from, surah_to, ayah_to, rating").eq("student_id", studentId).eq("status", "completed").order("held_on", { ascending: false }).limit(20),
+      supabase.from("quran_surahs").select("id, name_ar"),
+    ]);
+    setRecs((rc.data as Rec[]) ?? []);
+    setSurahNames(Object.fromEntries(((sn.data ?? []) as { id: number; name_ar: string }[]).map((x) => [x.id, x.name_ar])));
     setEnrs((e.data as unknown as Enr[]) ?? []);
     setGuardians((gu.data as unknown as Guardian[]) ?? []);
     setHalaqat((h.data as Halaqa[]) ?? []);
@@ -90,6 +100,19 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
           </select>
           <button type="button" onClick={transfer} className="border rounded-lg px-4">تنفيذ</button>
         </div>
+      </section>
+
+      <section className="bg-white rounded-2xl shadow p-4 space-y-3">
+        <h2 className="font-bold">آخر التسميعات</h2>
+        <ul className="divide-y text-sm">
+          {recs.map((x) => (
+            <li key={x.id} className="py-2 flex justify-between gap-2">
+              <span>{KIND[x.kind] ?? x.kind}: {surahNames[x.surah_from]} {x.ayah_from}{(x.surah_to !== x.surah_from || x.ayah_to !== x.ayah_from) && <> ← {x.surah_to !== x.surah_from ? surahNames[x.surah_to] + " " : ""}{x.ayah_to}</>}</span>
+              <span className="text-slate-500 whitespace-nowrap">{x.rating ?? ""} {x.held_on}</span>
+            </li>
+          ))}
+          {recs.length === 0 && <li className="py-2 text-slate-500">لا توجد تسميعات مسجلة.</li>}
+        </ul>
       </section>
 
       <section className="bg-white rounded-2xl shadow p-4 space-y-3">
