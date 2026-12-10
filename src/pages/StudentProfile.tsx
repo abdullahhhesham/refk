@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { loadOrgSettings } from "../lib/settings";
 
 type Person = { deleted_at: string | null; id: string; full_name: string; phone: string | null; birth_date: string | null; gender: "male" | "female" | null; notes: string | null };
 type Enr = { id: string; starts_on: string; ends_on: string | null; halaqat: { name: string } | null };
 type Guardian = { guardian_person_id: string; relation: string | null; persons: { full_name: string; phone: string | null } | null };
 type Halaqa = { id: string; name: string };
 type Rec = { id: string; held_on: string; kind: string; surah_from: number; ayah_from: number; surah_to: number; ayah_to: number; rating: string | null };
-const KIND: Record<string, string> = { new: "حفظ جديد", near_review: "مراجعة قريبة", far_review: "مراجعة بعيدة", consolidation: "تثبيت", exam: "اختبار" };
 
 export default function StudentProfile({ orgId, studentId, onBack }: { orgId: string; studentId: string; onBack: () => void }) {
   const [person, setPerson] = useState<Person | null>(null);
@@ -19,6 +19,7 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [reason, setReason] = useState("");
   const [recs, setRecs] = useState<Rec[]>([]);
+  const [KIND, setKIND] = useState<Record<string, string>>({});
   const [surahNames, setSurahNames] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
@@ -34,6 +35,7 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
       supabase.from("quran_surahs").select("id, name_ar"),
     ]);
     setRecs((rc.data as Rec[]) ?? []);
+    loadOrgSettings(orgId).then((r) => setKIND(Object.fromEntries(r.settings.kinds.map((k) => [k.key, k.label]))));
     setSurahNames(Object.fromEntries(((sn.data ?? []) as { id: number; name_ar: string }[]).map((x) => [x.id, x.name_ar])));
     setEnrs((e.data as unknown as Enr[]) ?? []);
     setGuardians((gu.data as unknown as Guardian[]) ?? []);

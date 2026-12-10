@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { loadOrgSettings, resolveSettings, type OrgSettings } from "../lib/settings";
 
 type Halaqa = { id: string; name: string };
 type Surah = { id: number; name_ar: string; ayah_count: number };
@@ -8,8 +9,6 @@ type Status = "present" | "absent" | "excused" | "late";
 type SessionRow = { id: string; status: "held" | "cancelled" };
 
 const STATUS: [Status, string][] = [["present", "حاضر"], ["absent", "غائب"], ["excused", "بعذر"], ["late", "متأخر"]];
-const KINDS: [string, string][] = [["new", "حفظ جديد"], ["near_review", "مراجعة قريبة"], ["far_review", "مراجعة بعيدة"], ["consolidation", "تثبيت"], ["exam", "اختبار شامل"]];
-const RATINGS = ["ممتاز", "جيد جداً", "جيد", "مقبول", "يحتاج إعادة"];
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function Session({ orgId }: { orgId: string }) {
@@ -22,9 +21,11 @@ export default function Session({ orgId }: { orgId: string }) {
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [recOpen, setRecOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  const [cfg, setCfg] = useState<OrgSettings>(resolveSettings(null));
 
   useEffect(() => {
     supabase.from("halaqat").select("id, name").eq("org_id", orgId).order("name").then(({ data }) => setHalaqat((data as Halaqa[]) ?? []));
+    loadOrgSettings(orgId).then((r) => setCfg(r.settings));
     supabase.from("quran_surahs").select("id, name_ar, ayah_count").order("id").then(({ data }) => setSurahs((data as Surah[]) ?? []));
   }, [orgId]);
 
@@ -106,7 +107,7 @@ export default function Session({ orgId }: { orgId: string }) {
                     <button onClick={() => setRecOpen(recOpen === s.student_id ? null : s.student_id)} className="px-3 py-1 rounded-lg text-sm border border-brand-600 text-brand-700">تسميع</button>
                   </div>
                 </div>
-                {recOpen === s.student_id && <RecitationForm orgId={orgId} halaqaId={halaqaId} studentId={s.student_id} date={date} surahs={surahs} onSaved={() => { setRecOpen(null); setMsg("تم تسجيل التسميع"); }} />}
+                {recOpen === s.student_id && <RecitationForm cfg={cfg} orgId={orgId} halaqaId={halaqaId} studentId={s.student_id} date={date} surahs={surahs} onSaved={() => { setRecOpen(null); setMsg("تم تسجيل التسميع"); }} />}
               </li>
             ))}
             {students.length === 0 && <li className="p-4 text-slate-500">لا يوجد طلاب في هذه الحلقة في هذا التاريخ.</li>}
@@ -117,8 +118,8 @@ export default function Session({ orgId }: { orgId: string }) {
   );
 }
 
-function RecitationForm({ orgId, halaqaId, studentId, date, surahs, onSaved }: {
-  orgId: string; halaqaId: string; studentId: string; date: string; surahs: Surah[]; onSaved: () => void;
+function RecitationForm({ cfg, orgId, halaqaId, studentId, date, surahs, onSaved }: {
+  cfg: OrgSettings; orgId: string; halaqaId: string; studentId: string; date: string; surahs: Surah[]; onSaved: () => void;
 }) {
   const [f, setF] = useState({ kind: "new", sf: 1, af: 1, st: 1, at: 1, rating: "", notes: "", next: "" });
   const [err, setErr] = useState("");
@@ -144,10 +145,10 @@ function RecitationForm({ orgId, halaqaId, studentId, date, surahs, onSaved }: {
   return (
     <form onSubmit={save} className="bg-slate-50 rounded-xl p-3 grid gap-2 md:grid-cols-4">
       <select className="border rounded-lg p-2" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-        {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        {cfg.kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
       </select>
       <select className="border rounded-lg p-2 md:col-span-3" value={f.rating} onChange={(e) => setF({ ...f, rating: e.target.value })}>
-        <option value="">التقييم (اختياري)</option>{RATINGS.map((r) => <option key={r}>{r}</option>)}
+        <option value="">التقييم (اختياري)</option>{cfg.ratings.map((r) => <option key={r}>{r}</option>)}
       </select>
       <div className="md:col-span-2 flex gap-2 items-center">من <SurahSel v={f.sf} on={(n) => setF({ ...f, sf: n, st: Math.max(n, f.st) })} />
         <input type="number" min={1} max={max(f.sf)} className="w-20 border rounded-lg p-2" value={f.af} onChange={(e) => setF({ ...f, af: num(e.target.value) })} /></div>
