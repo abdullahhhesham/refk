@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
-type Person = { id: string; full_name: string; phone: string | null; birth_date: string | null; gender: "male" | "female" | null; notes: string | null };
+type Person = { deleted_at: string | null; id: string; full_name: string; phone: string | null; birth_date: string | null; gender: "male" | "female" | null; notes: string | null };
 type Enr = { id: string; starts_on: string; ends_on: string | null; halaqat: { name: string } | null };
 type Guardian = { guardian_person_id: string; relation: string | null; persons: { full_name: string; phone: string | null } | null };
 type Halaqa = { id: string; name: string };
@@ -16,11 +16,13 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
   const [target, setTarget] = useState("");
   const [g, setG] = useState({ name: "", phone: "", relation: "" });
   const [msg, setMsg] = useState("");
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [reason, setReason] = useState("");
   const [recs, setRecs] = useState<Rec[]>([]);
   const [surahNames, setSurahNames] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
-    const s = await supabase.from("students").select("persons(id, full_name, phone, birth_date, gender, notes)").eq("id", studentId).single();
+    const s = await supabase.from("students").select("persons(id, full_name, phone, birth_date, gender, notes, deleted_at)").eq("id", studentId).single();
     setPerson((s.data as unknown as { persons: Person } | null)?.persons ?? null);
     const [e, gu, h] = await Promise.all([
       supabase.from("halaqa_enrollments").select("id, starts_on, ends_on, halaqat(name)").eq("student_id", studentId).order("starts_on", { ascending: false }),
@@ -62,6 +64,17 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
     if (p.error) return setMsg("تعذر الحفظ");
     const r = await supabase.from("student_guardians").insert({ student_id: studentId, guardian_person_id: p.data.id, relation: g.relation || null, is_primary: guardians.length === 0 });
     setMsg(r.error ? "تعذر الحفظ" : ""); setG({ name: "", phone: "", relation: "" }); load();
+  }
+
+  async function archive() {
+    if (!person) return;
+    const { error } = await supabase.rpc("archive_person", { p_person: person.id, p_reason: reason || null });
+    if (error) setMsg("تعذر الأرشفة"); else onBack();
+  }
+  async function restore() {
+    if (!person) return;
+    const { error } = await supabase.rpc("restore_person", { p_person: person.id });
+    setMsg(error ? "تعذرت الاستعادة (قد يكون الرقم القومي مستخدماً لسجل آخر)" : "تمت الاستعادة. أضفه لحلقة من جديد."); load();
   }
 
   if (!person) return <p>جارٍ التحميل…</p>;
@@ -132,6 +145,26 @@ export default function StudentProfile({ orgId, studentId, onBack }: { orgId: st
           <input className="border rounded-lg p-2" placeholder="الصلة (أب، أم…)" value={g.relation} onChange={(e) => setG({ ...g, relation: e.target.value })} />
           <button className="bg-brand-600 text-white rounded-lg p-2 md:col-span-4">إضافة ولي أمر</button>
         </form>
+      </section>
+
+      <section className="bg-white rounded-2xl shadow p-4 space-y-2 border border-red-100">
+        {person.deleted_at ? (
+          <>
+            <p className="text-sm text-slate-600">هذا الطالب مؤرشف. بياناته وتاريخه محفوظان.</p>
+            <button onClick={restore} className="border rounded-lg px-3 py-2 text-sm">استعادة</button>
+          </>
+        ) : confirmArchive ? (
+          <>
+            <p className="text-sm">سيتم إخراجه من حلقاته الحالية مع حفظ تاريخه. يمكنك استعادته لاحقاً.</p>
+            <input className="w-full border rounded-lg p-2 text-sm" placeholder="السبب (اختياري)" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <div className="flex gap-2">
+              <button onClick={archive} className="bg-red-600 text-white rounded-lg px-3 py-2 text-sm">تأكيد الأرشفة</button>
+              <button onClick={() => setConfirmArchive(false)} className="border rounded-lg px-3 py-2 text-sm">تراجع</button>
+            </div>
+          </>
+        ) : (
+          <button onClick={() => setConfirmArchive(true)} className="text-red-700 text-sm underline">أرشفة الطالب</button>
+        )}
       </section>
     </div>
   );

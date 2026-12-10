@@ -9,10 +9,11 @@ import Teachers from "./Teachers";
 import StudentProfile from "./StudentProfile";
 import SessionPage from "./Session";
 import Reports from "./Reports";
+import Audit from "./Audit";
 
 export default function Home({ session }: { session: Session }) {
   const { orgs, reload } = useOrg();
-  const [tab, setTab] = useState<"students" | "session" | "reports" | "teachers" | "structure">("students");
+  const [tab, setTab] = useState<"students" | "session" | "reports" | "teachers" | "structure" | "audit">("students");
   const [openId, setOpenId] = useState<string | null>(null);
   const org = orgs?.[0];
 
@@ -30,7 +31,7 @@ export default function Home({ session }: { session: Session }) {
       {org && (
         <>
           <nav className="flex gap-2">
-            {([["students", "الطلاب"], ["session", "الحضور والتسميع"], ["reports", "التقارير"], ["teachers", "المحفظون"], ["structure", "المقارئ والحلقات"]] as const).map(([k, label]) => (
+            {([["students", "الطلاب"], ["session", "الحضور والتسميع"], ["reports", "التقارير"], ["teachers", "المحفظون"], ["structure", "المقارئ والحلقات"], ...(org.role === "owner" || org.role === "admin" ? [["audit", "السجل"] as const] : [])] as const).map(([k, label]) => (
               <button key={k} onClick={() => { setTab(k); setOpenId(null); }} className={`px-4 py-2 rounded-lg ${tab === k ? "bg-brand-600 text-white" : "bg-white"}`}>{label}</button>
             ))}
           </nav>
@@ -41,6 +42,7 @@ export default function Home({ session }: { session: Session }) {
           {tab === "reports" && <Reports orgId={org.org_id} />}
           {tab === "teachers" && <Teachers orgId={org.org_id} />}
           {tab === "structure" && <Structure orgId={org.org_id} />}
+          {tab === "audit" && <Audit orgId={org.org_id} />}
         </>
       )}
     </main>

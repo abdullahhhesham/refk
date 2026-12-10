@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
 import { parseCSV } from "../lib/csv";
+import { normAr } from "../lib/text";
 
 type Parsed = { name: string; phone: string; birth: string; gender: "male" | "female" | null; halaqa: string };
 
@@ -33,8 +34,17 @@ export default function ImportStudents({ orgId, onDone }: { orgId: string; onDon
     const { data: hs } = await supabase.from("halaqat").select("id, name").eq("org_id", orgId);
     const byName = new Map((hs ?? []).map((h) => [h.name.trim(), h.id as string]));
     const persons: object[] = [], students: object[] = [], enrolls: object[] = [];
-    let unknown = 0;
+    let unknown = 0, skipped = 0;
+    const seen = new Set<string>();
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from("persons").select("full_name, phone").eq("org_id", orgId).is("deleted_at", null).range(from, from + 999);
+      (data ?? []).forEach((x) => seen.add(normAr(x.full_name) + "|" + (x.phone ?? "")));
+      if (!data || data.length < 1000) break;
+    }
     for (const it of items) {
+      const key = normAr(it.name) + "|" + it.phone;
+      if (seen.has(key)) { skipped++; continue; }
+      seen.add(key);
       const pid = crypto.randomUUID(), sid = crypto.randomUUID();
       persons.push({ id: pid, org_id: orgId, full_name: it.name, phone: it.phone || null,
         birth_date: /^\d{4}-\d{2}-\d{2}$/.test(it.birth) ? it.birth : null, gender: it.gender });
@@ -52,7 +62,7 @@ export default function ImportStudents({ orgId, onDone }: { orgId: string; onDon
       }
     }
     setBusy(false); setItems([]);
-    setMsg(`تم استيراد ${students.length} طالب` + (unknown ? `. ${unknown} طالب اسم حلقته غير موجود فتم إضافتهم بدون حلقة.` : ""));
+    setMsg(`تم استيراد ${students.length} طالب` + (skipped ? `. تم تخطي ${skipped} سجل مكرر (نفس الاسم والهاتف).` : "") + (unknown ? ` ${unknown} طالب اسم حلقته غير موجود فتم إضافتهم بدون حلقة.` : ""));
     onDone();
   }
 
