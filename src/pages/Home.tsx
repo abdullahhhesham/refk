@@ -6,10 +6,12 @@ import CreateOrg from "./CreateOrg";
 import Students from "./Students";
 import Structure from "./Structure";
 import Teachers from "./Teachers";
+import StudentProfile from "./StudentProfile";
 
 export default function Home({ session }: { session: Session }) {
   const { orgs, reload } = useOrg();
   const [tab, setTab] = useState<"students" | "teachers" | "structure">("students");
+  const [openId, setOpenId] = useState<string | null>(null);
   const org = orgs?.[0];
 
   return (
@@ -27,10 +29,12 @@ export default function Home({ session }: { session: Session }) {
         <>
           <nav className="flex gap-2">
             {([["students", "الطلاب"], ["teachers", "المحفظون"], ["structure", "المقارئ والحلقات"]] as const).map(([k, label]) => (
-              <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 rounded-lg ${tab === k ? "bg-brand-600 text-white" : "bg-white"}`}>{label}</button>
+              <button key={k} onClick={() => { setTab(k); setOpenId(null); }} className={`px-4 py-2 rounded-lg ${tab === k ? "bg-brand-600 text-white" : "bg-white"}`}>{label}</button>
             ))}
           </nav>
-          {tab === "students" && <Students orgId={org.org_id} />}
+          {tab === "students" && (openId
+            ? <StudentProfile orgId={org.org_id} studentId={openId} onBack={() => setOpenId(null)} />
+            : <Students orgId={org.org_id} onOpen={setOpenId} />)}
           {tab === "teachers" && <Teachers orgId={org.org_id} />}
           {tab === "structure" && <Structure orgId={org.org_id} />}
         </>

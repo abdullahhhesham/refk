@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import ImportStudents from "./ImportStudents";
 
 type Row = { id: string; persons: { full_name: string; phone: string | null } | null };
 type Halaqa = { id: string; name: string };
 
-export default function Students({ orgId }: { orgId: string }) {
+export default function Students({ orgId, onOpen }: { orgId: string; onOpen: (id: string) => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [halaqat, setHalaqat] = useState<Halaqa[]>([]);
   const [q, setQ] = useState("");
@@ -34,6 +35,7 @@ export default function Students({ orgId }: { orgId: string }) {
 
   return (
     <div className="space-y-4">
+      <ImportStudents orgId={orgId} onDone={load} />
       <form onSubmit={add} className="bg-white rounded-2xl shadow p-4 grid gap-2 md:grid-cols-4">
         <input className="border rounded-lg p-2 md:col-span-2" placeholder="اسم الطالب" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required />
         <input className="border rounded-lg p-2" placeholder="الهاتف" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
@@ -47,7 +49,7 @@ export default function Students({ orgId }: { orgId: string }) {
       <input className="w-full border rounded-lg p-3 bg-white" placeholder="ابحث بالاسم…" value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="bg-white rounded-2xl shadow divide-y">
         {rows.map((r) => (
-          <li key={r.id} className="p-3 flex justify-between">
+          <li key={r.id} onClick={() => onOpen(r.id)} className="p-3 flex justify-between cursor-pointer hover:bg-slate-50">
             <span>{r.persons?.full_name}</span>
             <span className="text-slate-500 text-sm" dir="ltr">{r.persons?.phone}</span>
           </li>

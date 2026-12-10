@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
+
+type Person = { id: string; full_name: string; phone: string | null; birth_date: string | null; gender: "male" | "female" | null; notes: string | null };
+type Enr = { id: string; starts_on: string; ends_on: string | null; halaqat: { name: string } | null };
+type Guardian = { guardian_person_id: string; relation: string | null; persons: { full_name: string; phone: string | null } | null };
+type Halaqa = { id: string; name: string };
+
+export default function StudentProfile({ orgId, studentId, onBack }: { orgId: string; studentId: string; onBack: () => void }) {
+  const [person, setPerson] = useState<Person | null>(null);
+  const [enrs, setEnrs] = useState<Enr[]>([]);
+  const [guardians, setGuardians] = useState<Guardian[]>([]);
+  const [halaqat, setHalaqat] = useState<Halaqa[]>([]);
+  const [target, setTarget] = useState("");
+  const [g, setG] = useState({ name: "", phone: "", relation: "" });
+  const [msg, setMsg] = useState("");
+
+  const load = useCallback(async () => {
+    const s = await supabase.from("students").select("persons(id, full_name, phone, birth_date, gender, notes)").eq("id", studentId).single();
+    setPerson((s.data as unknown as { persons: Person } | null)?.persons ?? null);
+    const [e, gu, h] = await Promise.all([
+      supabase.from("halaqa_enrollments").select("id, starts_on, ends_on, halaqat(name)").eq("student_id", studentId).order("starts_on", { ascending: false }),
+      supabase.from("student_guardians").select("guardian_person_id, relation, persons:guardian_person_id(full_name, phone)").eq("student_id", studentId),
+      supabase.from("halaqat").select("id, name").eq("org_id", orgId).order("name"),
+    ]);
+    setEnrs((e.data as unknown as Enr[]) ?? []);
+    setGuardians((gu.data as unknown as Guardian[]) ?? []);
+    setHalaqat((h.data as Halaqa[]) ?? []);
+  }, [studentId, orgId]);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); if (!person) return;
+    const { error } = await supabase.from("persons").update({
+      full_name: person.full_name, phone: person.phone || null, birth_date: person.birth_date || null,
+      gender: person.gender, notes: person.notes || null }).eq("id", person.id);
+    setMsg(error ? "تعذر الحفظ" : "تم الحفظ");
+  }
+
+  async function transfer() {
+    if (!target) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const a = await supabase.from("halaqa_enrollments").update({ ends_on: today }).eq("student_id", studentId).is("ends_on", null);
+    if (a.error) return setMsg("تعذر النقل");
+    const b = await supabase.from("halaqa_enrollments").insert({ org_id: orgId, student_id: studentId, halaqa_id: target, starts_on: today });
+    setMsg(b.error ? "تعذر النقل" : "تم النقل"); setTarget(""); load();
+  }
+
+  async function addGuardian(e: React.FormEvent) {
+    e.preventDefault();
+    const p = await supabase.from("persons").insert({ org_id: orgId, full_name: g.name, phone: g.phone || null }).select("id").single();
+    if (p.error) return setMsg("تعذر الحفظ");
+    const r = await supabase.from("student_guardians").insert({ student_id: studentId, guardian_person_id: p.data.id, relation: g.relation || null, is_primary: guardians.length === 0 });
+    setMsg(r.error ? "تعذر الحفظ" : ""); setG({ name: "", phone: "", relation: "" }); load();
+  }
+
+  if (!person) return <p>جارٍ التحميل…</p>;
+  const set = (k: keyof Person, v: string) => setPerson({ ...person, [k]: v === "" ? null : v } as Person);
+
+  return (
+    <div className="space-y-4">
+      <button onClick={onBack} className="text-sm underline">← رجوع للطلاب</button>
+      <form onSubmit={save} className="bg-white rounded-2xl shadow p-4 grid gap-2 md:grid-cols-2">
+        <input className="border rounded-lg p-2 md:col-span-2" value={person.full_name} onChange={(e) => setPerson({ ...person, full_name: e.target.value })} required />
+        <input className="border rounded-lg p-2" placeholder="الهاتف" value={person.phone ?? ""} onChange={(e) => set("phone", e.target.value)} />
+        <input className="border rounded-lg p-2" type="date" value={person.birth_date ?? ""} onChange={(e) => set("birth_date", e.target.value)} />
+        <select className="border rounded-lg p-2" value={person.gender ?? ""} onChange={(e) => set("gender", e.target.value)}>
+          <option value="">الجنس</option><option value="male">ذكر</option><option value="female">أنثى</option>
+        </select>
+        <textarea className="border rounded-lg p-2 md:col-span-2" placeholder="ملاحظات" value={person.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />
+        <button className="bg-brand-600 text-white rounded-lg p-2 md:col-span-2">حفظ</button>
+      </form>
+      {msg && <p className="text-sm text-amber-700">{msg}</p>}
+
+      <section className="bg-white rounded-2xl shadow p-4 space-y-3">
+        <h2 className="font-bold">الحلقات</h2>
+        <ul className="divide-y text-sm">
+          {enrs.map((x) => (
+            <li key={x.id} className="py-2 flex justify-between">
+              <span>{x.halaqat?.name}</span>
+              <span className="text-slate-500">{x.starts_on} ← {x.ends_on ?? "حتى الآن"}</span>
+            </li>
+          ))}
+          {enrs.length === 0 && <li className="py-2 text-slate-500">غير منتسب لحلقة.</li>}
+        </ul>
+        <div className="flex gap-2">
+          <select className="flex-1 border rounded-lg p-2" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="">نقل / إسناد إلى حلقة…</option>
+            {halaqat.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+          </select>
+          <button type="button" onClick={transfer} className="border rounded-lg px-4">تنفيذ</button>
+        </div>
+      </section>
+
+      <section className="bg-white rounded-2xl shadow p-4 space-y-3">
+        <h2 className="font-bold">أولياء الأمور</h2>
+        <ul className="divide-y text-sm">
+          {guardians.map((x) => (
+            <li key={x.guardian_person_id} className="py-2 flex justify-between">
+              <span>{x.persons?.full_name} {x.relation && <span className="text-slate-500">({x.relation})</span>}</span>
+              <span dir="ltr" className="text-slate-500">{x.persons?.phone}</span>
+            </li>
+          ))}
+          {guardians.length === 0 && <li className="py-2 text-slate-500">لم يُسجَّل ولي أمر.</li>}
+        </ul>
+        <form onSubmit={addGuardian} className="grid gap-2 md:grid-cols-4">
+          <input className="border rounded-lg p-2 md:col-span-2" placeholder="اسم ولي الأمر" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} required />
+          <input className="border rounded-lg p-2" placeholder="الهاتف" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} />
+          <input className="border rounded-lg p-2" placeholder="الصلة (أب، أم…)" value={g.relation} onChange={(e) => setG({ ...g, relation: e.target.value })} />
+          <button className="bg-brand-600 text-white rounded-lg p-2 md:col-span-4">إضافة ولي أمر</button>
+        </form>
+      </section>
+    </div>
+  );
+}
