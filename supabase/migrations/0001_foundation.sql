@@ -1,5 +1,6 @@
 -- رِفْق — المرحلة 1: الأساس (مؤسسات، مقارئ، حلقات، أشخاص، طلاب، أولياء أمور، عضويات)
-create extension if not exists pg_trgm;
+create schema if not exists extensions;
+create extension if not exists pg_trgm with schema extensions;
 
 create type public.org_role as enum ('owner', 'admin', 'supervisor', 'teacher', 'staff');
 create type public.gender_t as enum ('male', 'female');
@@ -64,7 +65,7 @@ create table public.persons (
   deleted_at timestamptz
 );
 create index on public.persons (org_id);
-create index persons_name_trgm on public.persons using gin (full_name gin_trgm_ops);
+create index persons_name_trgm on public.persons using gin (full_name extensions.gin_trgm_ops);
 create unique index persons_national_id_uq on public.persons (org_id, national_id) where national_id is not null and deleted_at is null;
 
 -- ملف الطالب (بدون حساب دخول)
